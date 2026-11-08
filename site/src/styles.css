@@ -187,6 +187,59 @@ button:disabled { opacity: 0.55; cursor: default; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .modal-actions button { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; font-weight: 500; }
 
+/* ---------- edit mode ---------- */
+.controls button.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); font-weight: 600; }
+.editbar { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 8px 16px; z-index: 4;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); font-size: 13px; }
+.editbar-status b { color: var(--accent); }
+.editbar-warn { color: #b45309; font-weight: 500; }
+.editbar-actions { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.editbar button, .panel.editor button, .modal .btn-row button { padding: 6px 12px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 500; }
+.editbar button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.danger { color: #b42318 !important; border-color: color-mix(in srgb, #b42318 45%, var(--border)) !important; }
+button.danger:hover { background: color-mix(in srgb, #b42318 10%, var(--surface)) !important; }
+.app.editing .node .card { stroke-dasharray: 4 3; }
+.app.editing .node.selected .card { stroke-dasharray: none; }
+
+.panel.editor .form { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.f { display: flex; flex-direction: column; gap: 4px; }
+.f > span { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.f input, .f textarea, .mover input { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface-2); outline: none; font-size: 14px; resize: vertical; }
+.f input:focus, .f textarea:focus, .mover input:focus { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 18%, transparent); }
+.f.invalid input { border-color: #b42318; }
+.f em { color: #b42318; font-size: 12px; font-style: normal; }
+.panel.editor .seg button { border: 0; border-radius: 0; }
+.panel.editor .seg button + button { border-left: 1px solid var(--border); }
+.panel.editor .seg button.on { background: var(--accent); color: var(--accent-ink); }
+.btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.panel.editor .btn-row button.on { border-color: var(--accent); color: var(--accent); }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.panel.editor p.small { margin: 0 0 8px; }
+.mover { margin-top: 10px; padding: 10px; border: 1px dashed var(--border); border-radius: 10px; }
+.mover ul { list-style: none; margin: 8px 0; padding: 0; max-height: 220px; overflow: auto; }
+.mover li button { display: flex; width: 100%; justify-content: space-between; border: 0 !important; background: none !important; padding: 6px 8px !important; text-align: left; }
+.mover li button:hover { background: var(--surface-2) !important; }
+.mover li small { color: var(--muted); }
+.confirm { padding: 10px; border-radius: 10px; background: color-mix(in srgb, #b42318 8%, var(--surface)); }
+.confirm p { margin: 0 0 8px; font-size: 13.5px; }
+
+/* save dialog */
+.modal.wide { width: min(600px, 100%); }
+.changes { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.chg { padding: 6px 10px; border-radius: 8px; border-left: 3px solid; background: var(--surface-2); }
+.chg.add { border-color: #2f7d62; } .chg.edit { border-color: #1f6f8b; } .chg.move { border-color: #b7791f; } .chg.del { border-color: #b42318; }
+.steps { margin: 14px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.5; }
+.steps .btn-row { margin-top: 6px; }
+.steps a { color: var(--accent); font-weight: 600; }
+.modal .btn-row button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+kbd { font: 600 12px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--surface-2); }
+.err-box { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #b42318 9%, var(--surface)); color: #b42318; font-size: 13px; }
+.err-box ul { margin: 6px 0 0; padding-left: 18px; }
+.modal-actions .small { align-self: center; margin-right: auto; }
+
 /* ---------- states ---------- */
 .splash { display: grid; place-items: center; height: 100%; color: var(--muted); }
 .error-screen { max-width: 760px; margin: 48px auto; padding: 0 16px; }

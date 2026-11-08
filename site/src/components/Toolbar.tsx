@@ -14,9 +14,11 @@ interface Props {
   onOrientation: (o: Orientation) => void
   onTheme: () => void
   onExport: () => void
+  editMode: boolean
+  onToggleEdit: () => void
 }
 
-export function Toolbar({ family, depth, orientation, theme, onPick, onDepth, onFit, onOrientation, onTheme, onExport }: Props) {
+export function Toolbar({ family, depth, orientation, theme, editMode, onPick, onDepth, onFit, onOrientation, onTheme, onExport, onToggleEdit }: Props) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
@@ -112,6 +114,14 @@ export function Toolbar({ family, depth, orientation, theme, onPick, onDepth, on
           title="Đổi chiều sơ đồ"
         >
           {orientation === 'vertical' ? 'Dọc ↕' : 'Ngang ↔'}
+        </button>
+        <button
+          type="button"
+          className={editMode ? 'on' : ''}
+          onClick={onToggleEdit}
+          title={editMode ? 'Thoát chế độ chỉnh sửa (bản nháp vẫn được giữ)' : 'Sửa thông tin, thêm / xoá / sắp xếp người'}
+        >
+          {editMode ? '✓ Xong' : '✎ Chỉnh sửa'}
         </button>
         <button type="button" className="primary" onClick={onExport} title="Xuất sơ đồ ra file PDF">
           Xuất PDF

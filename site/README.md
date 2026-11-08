@@ -12,6 +12,20 @@ site/
 
 ## 1. Adding or editing a member
 
+### Easiest: edit on the website
+1. Click **✎ Chỉnh sửa** in the toolbar, then click a person.
+2. In the side panel you can change name / sex / dates / spouse / note, **+ Thêm con** (add child),
+   **+ Thêm em** (add younger sibling), **↑ / ↓** (birth order), **Chuyển sang cha khác…** (move under another father,
+   with all descendants) and **Xoá** (delete, with descendants). **↶ Hoàn tác** / Ctrl+Z undoes.
+3. Changes are kept as a draft **in this browser only** (survives reloads) until you save.
+4. Click **Lưu lên GitHub…** → copy the new file → open `family.json` on GitHub → select all, paste → **Commit changes**.
+   The site redeploys in ~1–2 minutes. Then click **Đã lưu xong trên GitHub** to clear the draft.
+
+Visitors can play with edit mode, but nothing changes for anyone else unless someone with write access commits the file.
+The repo/branch/path used by the save step are in `src/config.ts`.
+
+### By hand
+
 `family.json` is a **nested tree**: each person lists their own `children`.
 The generation (đời) is worked out from how deep the person is nested, so you never type it.
 

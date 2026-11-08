@@ -9,6 +9,8 @@ export interface PersonInput {
   spouse?: string | null
   note?: string | null
   children?: PersonInput[]
+  /** Runtime-only stable id used by the editor. Never written to family.json. */
+  _uid?: string
 }
 
 /** The whole public/family.json file. */

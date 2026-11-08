@@ -25,9 +25,9 @@ export function buildFamily(config: FamilyConfig): Family {
     const gen = parent ? parent.gen + 1 : 1
     let branch = parent ? parent.branch : -1
     const p: Person = {
-      id,
+      id: input._uid ?? id,
       gen,
-      name: input.name.trim(),
+      name: input.name, // not trimmed: the editor binds to this while the user types spaces (trimmed on save)
       sex: input.sex ?? 'M',
       birthDate: input.birthDate ?? null,
       deathDate: input.deathDate ?? null,
@@ -44,7 +44,7 @@ export function buildFamily(config: FamilyConfig): Family {
       branches.push(p)
     }
     all.push(p)
-    byId.set(id, p)
+    byId.set(p.id, p)
     p.children = (input.children ?? []).map((c, i) => build(c, p, `${id}.${i}`))
     p.descendants = p.children.reduce((n, c) => n + 1 + c.descendants, 0)
     return p
@@ -64,7 +64,7 @@ export function buildFamily(config: FamilyConfig): Family {
 }
 
 export type LoadResult =
-  | { ok: true; family: Family }
+  | { ok: true; config: FamilyConfig }
   | { ok: false; title: string; errors: ValidationError[] }
 
 export async function loadFamily(url = './family.json'): Promise<LoadResult> {
@@ -88,7 +88,7 @@ export async function loadFamily(url = './family.json'): Promise<LoadResult> {
   }
   const errors = validateFamily(raw)
   if (errors.length) return { ok: false, title: 'family.json có lỗi dữ liệu', errors }
-  return { ok: true, family: buildFamily(raw as FamilyConfig) }
+  return { ok: true, config: raw as FamilyConfig }
 }
 
 /** Root → person, inclusive. */

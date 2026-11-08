@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "validate": "node scripts/validate.ts",
+    "test": "node scripts/test-edit.ts",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/validate.ts && tsc --noEmit && vite build",
     "preview": "vite preview",

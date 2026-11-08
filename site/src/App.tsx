@@ -4,7 +4,8 @@ import { lineage, loadFamily, type LoadResult } from './lib/tree.ts'
 import { TreeView } from './components/TreeView.tsx'
 import { Toolbar } from './components/Toolbar.tsx'
 import { DetailPanel } from './components/DetailPanel.tsx'
-import type { Orientation } from './components/PersonCard.tsx'
+import { ExportDialog } from './components/ExportDialog.tsx'
+import type { Orientation } from './lib/layout.ts'
 
 type Theme = 'light' | 'dark'
 
@@ -68,6 +69,7 @@ function FamilyApp({ family, theme, onTheme }: { family: Family; theme: Theme; o
   )
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null)
   const [fitNonce, setFitNonce] = useState(0)
+  const [exportOpen, setExportOpen] = useState(false)
 
   const selected = selectedId ? family.byId.get(selectedId) ?? null : null
   const pathIds = useMemo(() => new Set(selected ? lineage(selected).map((p) => p.id) : []), [selected])
@@ -118,6 +120,7 @@ function FamilyApp({ family, theme, onTheme }: { family: Family; theme: Theme; o
           store.set('orientation', o)
         }}
         onTheme={onTheme}
+        onExport={() => setExportOpen(true)}
       />
       <main className="stage">
         <TreeView
@@ -147,6 +150,19 @@ function FamilyApp({ family, theme, onTheme }: { family: Family; theme: Theme; o
         <p className="hint">Kéo để di chuyển · cuộn/chụm để phóng to · bấm vào tên để xem chi tiết</p>
         {selected && <DetailPanel person={selected} onPick={pick} onClose={() => setSelectedId(null)} />}
       </main>
+      {exportOpen && (
+        <ExportDialog
+          family={family}
+          selected={selected}
+          collapsed={collapsed}
+          orientation={orientation}
+          onClose={() => setExportOpen(false)}
+          onShowAll={() => {
+            setDepth(family.maxGen)
+            setCollapsed(new Set())
+          }}
+        />
+      )}
     </div>
   )
 }

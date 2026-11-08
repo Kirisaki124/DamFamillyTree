@@ -1,10 +1,6 @@
 import { memo } from 'react'
 import type { Person } from '../types.ts'
-
-export const CARD_W = 184
-export const CARD_H = 66
-
-export type Orientation = 'vertical' | 'horizontal'
+import { CARD_H, CARD_W, type Orientation } from '../lib/layout.ts'
 
 /** Greedy word wrap into at most `maxLines` lines of ~`max` characters. */
 function wrap(text: string, max = 21, maxLines = 2): string[] {

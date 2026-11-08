@@ -50,6 +50,17 @@ Top-level settings: `familyName` (site title), `updated` (date shown in header),
 - Run `npm run validate` after editing — it prints exactly which person has a problem.
   If the live site gets a broken file, it shows the error list instead of the tree.
 
+## Export to PDF
+
+Click **Xuất PDF** in the toolbar:
+- **Phạm vi:** the whole tree, or only the branch (chi) of the person currently selected.
+- **Khổ giấy:** *Một trang lớn* (one big page sized to the tree, best for viewing on screen or a print shop),
+  or **A4 / A3** either *chia nhiều trang* (readable text, pages tile together) or *thu nhỏ vừa 1 trang*.
+- The PDF matches what's on screen: collapsed branches show as **+n**, and the vertical/horizontal mode is kept.
+
+The tree is rendered as a high-resolution image inside the PDF (so Vietnamese diacritics always display correctly);
+text in the PDF is therefore not selectable/searchable.
+
 ## 2. Run locally
 
 Requires Node.js 22+ (`winget install OpenJS.NodeJS.LTS`).

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Family } from '../types.ts'
 import { search } from '../lib/tree.ts'
-import type { Orientation } from './PersonCard.tsx'
+import type { Orientation } from '../lib/layout.ts'
 
 interface Props {
   family: Family
@@ -13,9 +13,10 @@ interface Props {
   onFit: () => void
   onOrientation: (o: Orientation) => void
   onTheme: () => void
+  onExport: () => void
 }
 
-export function Toolbar({ family, depth, orientation, theme, onPick, onDepth, onFit, onOrientation, onTheme }: Props) {
+export function Toolbar({ family, depth, orientation, theme, onPick, onDepth, onFit, onOrientation, onTheme, onExport }: Props) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
@@ -111,6 +112,9 @@ export function Toolbar({ family, depth, orientation, theme, onPick, onDepth, on
           title="Đổi chiều sơ đồ"
         >
           {orientation === 'vertical' ? 'Dọc ↕' : 'Ngang ↔'}
+        </button>
+        <button type="button" className="primary" onClick={onExport} title="Xuất sơ đồ ra file PDF">
+          Xuất PDF
         </button>
         <button type="button" className="icon" onClick={onTheme} title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện">
           {theme === 'dark' ? '☀' : '☾'}

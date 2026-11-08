@@ -153,6 +153,40 @@ button.icon { width: 36px; padding: 7px 0; text-align: center; }
 .lineage .lg { min-width: 24px; font-size: 11px; font-weight: 700; color: var(--muted); }
 .lineage li.me button { font-weight: 700; color: var(--accent); }
 
+/* ---------- buttons ---------- */
+.controls button.primary, .modal button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.controls button.primary:hover, .modal button.primary:hover { filter: brightness(1.08); }
+button:disabled { opacity: 0.55; cursor: default; }
+
+/* ---------- export dialog ---------- */
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
+  background: rgb(20 12 5 / 0.45); backdrop-filter: blur(2px); }
+.modal { width: min(480px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 18px 20px; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.modal h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.modal fieldset { border: 0; margin: 12px 0 0; padding: 0; }
+.modal legend { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; padding: 0; }
+.opt { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 6px; cursor: pointer; }
+.opt:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.opt.disabled { opacity: 0.55; cursor: default; }
+.opt input { margin-top: 3px; accent-color: var(--accent); }
+.opt span { display: flex; flex-direction: column; font-size: 14px; font-weight: 600; }
+.opt small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.seg { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.seg button { flex: 1; border: 0; padding: 8px 6px; background: var(--surface-2); cursor: pointer; font-size: 13px; font-weight: 500; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.seg.sub { margin-top: 8px; }
+.plan { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
+.warn { margin: 14px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+  background: color-mix(in srgb, #b7791f 14%, var(--surface)); }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; cursor: pointer; }
+.note-small { margin: 10px 2px 0; font-size: 12px; color: var(--muted); }
+.err { margin: 10px 0 0; color: #b42318; font-size: 13px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.modal-actions button { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; font-weight: 500; }
+
 /* ---------- states ---------- */
 .splash { display: grid; place-items: center; height: 100%; color: var(--muted); }
 .error-screen { max-width: 760px; margin: 48px auto; padding: 0 16px; }

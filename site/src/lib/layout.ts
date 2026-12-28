@@ -22,10 +22,18 @@ export interface Layout {
   bounds: { minX: number; maxX: number; minY: number; maxY: number }
 }
 
-/** Positions every visible person (children of collapsed people are skipped). */
-export function computeLayout(root: Person, collapsed: Set<string>, orientation: Orientation): Layout {
+/**
+ * Positions every visible person (children of collapsed people are skipped).
+ * `childrenOf` can narrow whose children are drawn (used by the PDF export).
+ */
+export function computeLayout(
+  root: Person,
+  collapsed: Set<string>,
+  orientation: Orientation,
+  childrenOf: (p: Person) => Person[] = (p) => p.children,
+): Layout {
   const vertical = orientation === 'vertical'
-  const h = hierarchy(root, (p) => (collapsed.has(p.id) ? null : p.children))
+  const h = hierarchy(root, (p) => (collapsed.has(p.id) ? null : childrenOf(p)))
   const laid = tree<Person>()
     .nodeSize(vertical ? [CARD_W + GAP_X, CARD_H + GAP_Y] : [CARD_H + GAP_X, CARD_W + GAP_Y + 30])
     .separation((a, b) => (a.parent === b.parent ? 1 : 1.18))(h)

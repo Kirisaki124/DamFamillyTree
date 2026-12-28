@@ -67,12 +67,14 @@ Top-level settings: `familyName` (site title), `updated` (date shown in header),
 ## Export to PDF
 
 Click **Xuất PDF** in the toolbar:
-- **Phạm vi:** the whole tree, or only the branch (chi) of the person currently selected.
+- **Phạm vi:** the whole tree, only the branch (chi) of the person currently selected,
+  or that branch *kèm cụ tổ*: the same branch plus the direct line from the first ancestor down to it.
 - **Khổ giấy:** *Một trang lớn* (one big page sized to the tree, best for viewing on screen or a print shop),
-  or **A4 / A3** either *chia nhiều trang* (readable text, pages tile together) or *thu nhỏ vừa 1 trang*.
+  or **A4 / A3 / A0** either *chia nhiều trang* (readable text, pages tile together) or *thu nhỏ vừa 1 trang*.
+  A0 also has *Ít tờ hơn*: smaller text on fewer sheets.
 - The PDF matches what's on screen: collapsed branches show as **+n**, and the vertical/horizontal mode is kept.
 
-The tree is rendered as a high-resolution image inside the PDF (so Vietnamese diacritics always display correctly);
+The tree is rendered as high-resolution images (150–200 dpi, joined edge to edge) inside the PDF (so Vietnamese diacritics always display correctly);
 text in the PDF is therefore not selectable/searchable.
 
 ## 2. Run locally

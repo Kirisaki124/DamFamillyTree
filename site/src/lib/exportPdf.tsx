@@ -1,29 +1,48 @@
-// PDF export: draw the tree as a standalone SVG -> rasterise at high resolution -> place into a PDF with jsPDF.
+// PDF export: draw the tree as a standalone SVG -> rasterise it in sharp pieces -> join the pieces in a PDF with jsPDF.
+// (One image for the whole tree would hit the browser's canvas limits and print blurry once the tree is large.)
 // Rasterising (instead of PDF text) keeps Vietnamese diacritics correct without shipping a font into jsPDF.
 // jsPDF and react-dom/server are loaded on demand, so they don't slow down the first page load.
 import type { Family, Person } from '../types.ts'
 import { CARD_H, CARD_W, computeLayout, layoutSize, type Layout, type Orientation } from './layout.ts'
-import { normalize } from './tree.ts'
+import { lineage, normalize } from './tree.ts'
 import { TreeGraphic } from '../components/TreeGraphic.tsx'
 
-export type PaperSize = 'fit' | 'a4' | 'a3'
-export type PaperMode = 'shrink' | 'tile'
+export type PaperSize = 'fit' | 'a4' | 'a3' | 'a0'
+/** compact = smaller text on fewer sheets: the drawing is one sheet wide (or one sheet high). */
+export type PaperMode = 'shrink' | 'tile' | 'compact'
 
 export interface ExportOptions {
   family: Family
   /** family.root for the whole tree, or a person to export only their branch. */
   root: Person
+  /** With a branch: also draw the direct line from the first ancestor down to it (without the ancestors' siblings). */
+  withLine: boolean
   collapsed: Set<string>
   orientation: Orientation
   paper: PaperSize
   mode: PaperMode
 }
 
+interface LegendItem {
+  label: string
+  branch: number
+  x: number
+  /** Row, starting at 0. */
+  row: number
+}
+
 export interface ExportPlan {
   layout: Layout
+  /** Collapsed people in this drawing (never the ancestors on the direct line). */
+  collapsed: Set<string>
   /** Drawing size in px (tree + header + padding). */
   width: number
   height: number
+  /** Height of the title + legend block (the legend wraps onto as many rows as it needs). */
+  headerH: number
+  legend: LegendItem[]
+  /** Print scale: PDF points per drawing px. */
+  ptPerPx: number
   pages: number
   pageW: number
   pageH: number
@@ -33,41 +52,84 @@ export interface ExportPlan {
   hiddenBranches: number
 }
 
-const PAPER_PT: Record<'a4' | 'a3', [number, number]> = { a4: [595.28, 841.89], a3: [841.89, 1190.55] }
-const MARGIN = 28 // pt, for A4/A3
-const TILE_PT_PER_PX = 0.6 // tiled pages: 13.5px names print at ~8pt
+const PAPER_PT: Record<Exclude<PaperSize, 'fit'>, [number, number]> = {
+  a4: [595.28, 841.89],
+  a3: [841.89, 1190.55],
+  a0: [2383.94, 3370.39],
+}
+const MARGIN = 28 // pt, for A4/A3/A0
 const PX_TO_PT = 0.75
+// Tiled pages: 13.5px names print at ~8pt on A4/A3, ~10pt on A0.
+const TILE_PT_PER_PX: Record<Exclude<PaperSize, 'fit'>, number> = { a4: 0.6, a3: 0.6, a0: PX_TO_PT }
+const PRINT_DPI: Record<PaperSize, number> = { fit: 150, a4: 200, a3: 200, a0: 150 }
 const MAX_PDF_PT = 14400 // PDF page size limit (200 in)
 const PAD = 36
-const HEADER_H = 104
+const HEADER_H = 104 // with one legend row
+const LEGEND_ROW_H = 22
 const MIN_W = 760
 
+/** Ancestors drawn above the exported branch, first ancestor first. */
+const lineAbove = (o: ExportOptions): Person[] => (o.withLine ? lineage(o.root).slice(0, -1) : [])
+
+/** Branches that appear in this drawing, wrapped to its width. */
+function legendItems(o: ExportOptions, layout: Layout, width: number): LegendItem[] {
+  const shown = new Set(layout.nodes.map((n) => n.p.id))
+  const above = new Set(lineAbove(o).map((p) => p.id))
+  let x = PAD
+  let row = 0
+  return o.family.branches
+    .filter((b) => shown.has(b.id))
+    .map((b) => {
+      // An ancestor's branch is only partly drawn, so its head count would be misleading.
+      const label = above.has(b.id) ? b.name : `${b.name} (${b.descendants + 1})`
+      const w = 15 + label.length * 7.4
+      if (x > PAD && x + w > width - PAD) {
+        x = PAD
+        row++
+      }
+      const item = { label, branch: b.branch, x, row }
+      x += w + 22
+      return item
+    })
+}
+
 export function planExport(o: ExportOptions): ExportPlan {
-  const layout = computeLayout(o.root, o.collapsed, o.orientation)
+  const line = lineAbove(o)
+  // Each ancestor on the line leads only to the next one.
+  const next = new Map(line.map((p, i) => [p.id, [line[i + 1] ?? o.root]]))
+  const collapsed = new Set([...o.collapsed].filter((id) => !next.has(id)))
+  const layout = computeLayout(line[0] ?? o.root, collapsed, o.orientation, (p) => next.get(p.id) ?? p.children)
   const tree = layoutSize(layout)
   const width = Math.ceil(Math.max(tree.width + PAD * 2, MIN_W))
-  const height = Math.ceil(tree.height + PAD * 2 + HEADER_H)
-  const hiddenBranches = layout.nodes.filter((n) => o.collapsed.has(n.p.id) && n.p.children.length).length
+  const legend = legendItems(o, layout, width)
+  const headerH = HEADER_H + (legend.at(-1)?.row ?? 0) * LEGEND_ROW_H
+  const height = Math.ceil(tree.height + PAD * 2 + headerH)
+  const hiddenBranches = layout.nodes.filter((n) => collapsed.has(n.p.id) && n.p.children.length).length
+  const base = { layout, collapsed, width, height, headerH, legend, hiddenBranches }
 
   if (o.paper === 'fit') {
     const s = Math.min(PX_TO_PT, MAX_PDF_PT / width, MAX_PDF_PT / height)
-    return { layout, width, height, pages: 1, pageW: width * s, pageH: height * s, cols: 1, rows: 1, hiddenBranches }
+    return { ...base, ptPerPx: s, pages: 1, pageW: width * s, pageH: height * s, cols: 1, rows: 1 }
   }
   const [a, b] = PAPER_PT[o.paper]
   if (o.mode === 'shrink') {
     const [pageW, pageH] = width > height ? [b, a] : [a, b]
-    return { layout, width, height, pages: 1, pageW, pageH, cols: 1, rows: 1, hiddenBranches }
+    const s = Math.min((pageW - 2 * MARGIN) / width, (pageH - 2 * MARGIN) / height)
+    return { ...base, ptPerPx: s, pages: 1, pageW, pageH, cols: 1, rows: 1 }
   }
+  const full = TILE_PT_PER_PX[o.paper]
+  const s = o.mode === 'compact' ? Math.min(full, (a - 2 * MARGIN) / Math.min(width, height)) : full
   // Tiled: pick the page orientation that needs fewer sheets.
+  const count = (px: number, paper: number) => Math.max(1, Math.ceil((px * s) / (paper - 2 * MARGIN) - 1e-6))
   const tile = (pw: number, ph: number) => {
-    const cols = Math.ceil((width * TILE_PT_PER_PX) / (pw - 2 * MARGIN))
-    const rows = Math.ceil((height * TILE_PT_PER_PX) / (ph - 2 * MARGIN))
+    const cols = count(width, pw)
+    const rows = count(height, ph)
     return { pageW: pw, pageH: ph, cols, rows, pages: cols * rows }
   }
   const portrait = tile(a, b)
   const landscape = tile(b, a)
   const best = landscape.pages <= portrait.pages ? landscape : portrait
-  return { layout, width, height, hiddenBranches, ...best }
+  return { ...base, ptPerPx: s, ...best }
 }
 
 // ---------- SVG ----------
@@ -100,15 +162,16 @@ const today = () => {
   return { vn: `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`, iso: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
 }
 
-async function buildSvg(o: ExportOptions, plan: ExportPlan, fontCss: string): Promise<string> {
+/** Returns a function that makes a standalone SVG of any rectangle of the drawing. */
+async function buildSvg(o: ExportOptions, plan: ExportPlan, fontCss: string): Promise<(r: Rect, w: number, h: number) => string> {
   const { renderToStaticMarkup } = await import('react-dom/server')
-  const { layout, width, height } = plan
+  const { layout, width, height, headerH } = plan
   const tree = layoutSize(layout)
   const { minX, minY } = layout.bounds
   const tx = (width - tree.width) / 2 + 10 - (minX - CARD_W / 2)
-  const ty = HEADER_H + PAD - (minY - CARD_H / 2)
+  const ty = headerH + PAD - (minY - CARD_H / 2)
 
-  const graphic = renderToStaticMarkup(<TreeGraphic layout={layout} orientation={o.orientation} collapsed={o.collapsed} />)
+  const graphic = renderToStaticMarkup(<TreeGraphic layout={layout} orientation={o.orientation} collapsed={plan.collapsed} />)
 
   const isBranch = o.root !== o.family.root
   const gens = layout.nodes.map((n) => n.p.gen)
@@ -116,6 +179,7 @@ async function buildSvg(o: ExportOptions, plan: ExportPlan, fontCss: string): Pr
   const sub = [
     `${layout.nodes.length} người`,
     `đời ${Math.min(...gens)}–${Math.max(...gens)}`,
+    lineAbove(o).length ? `từ cụ tổ đến đời ${o.root.gen} chỉ vẽ trực hệ` : '',
     `xuất ngày ${today().vn}`,
     o.family.updated ? `dữ liệu cập nhật ${o.family.updated}` : '',
     plan.hiddenBranches ? `${plan.hiddenBranches} nhánh đang thu gọn (+n)` : '',
@@ -123,28 +187,24 @@ async function buildSvg(o: ExportOptions, plan: ExportPlan, fontCss: string): Pr
     .filter(Boolean)
     .join('  ·  ')
 
-  // Legend: branches that appear in this drawing.
-  const shown = new Set(layout.nodes.map((n) => n.p.id))
-  const legend = o.family.branches.filter((b) => shown.has(b.id))
-  let lx = PAD
-  const legendSvg = legend
-    .map((b) => {
-      const label = `${b.name} (${b.descendants + 1})`
-      const item = `<g class="br-${b.branch % 8}"><circle cx="${lx + 5}" cy="84" r="5" fill="var(--bc)"/><text class="h-legend" x="${lx + 15}" y="88.5">${esc(label)}</text></g>`
-      lx += 15 + label.length * 7.4 + 22
-      return item
+  const legendSvg = plan.legend
+    .map(({ label, branch, x, row }) => {
+      const y = 84 + row * LEGEND_ROW_H
+      return `<g class="br-${branch % 8}"><circle cx="${x + 5}" cy="${y}" r="5" fill="var(--bc)"/><text class="h-legend" x="${x + 15}" y="${y + 4.5}">${esc(label)}</text></g>`
     })
     .join('')
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-<style>${fontCss}${EXPORT_CSS}</style>
-<rect width="100%" height="100%" fill="#ffffff"/>
+  const body = `<style>${fontCss}${EXPORT_CSS}</style>
+<rect width="${width}" height="${height}" fill="#ffffff"/>
 <text class="h-title" x="${PAD}" y="${PAD + 12}">${esc(title)}</text>
 <text class="h-sub" x="${PAD}" y="${PAD + 36}">${esc(sub)}</text>
 ${legendSvg}
-<line class="h-rule" x1="${PAD}" x2="${width - PAD}" y1="${HEADER_H}" y2="${HEADER_H}"/>
+<line class="h-rule" x1="${PAD}" x2="${width - PAD}" y1="${headerH}" y2="${headerH}"/>
 <g transform="translate(${tx},${ty})">${graphic}</g>
 </svg>`
+  return (r, w, h) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${r.x} ${r.y} ${r.w} ${r.h}" preserveAspectRatio="none">
+${body}`
 }
 
 // ---------- fonts ----------
@@ -183,9 +243,34 @@ function embeddedFontCss(): Promise<string> {
 
 // ---------- raster + PDF ----------
 
-async function rasterize(svg: string, width: number, height: number): Promise<string> {
-  // Keep the canvas under ~24 MP (Safari's limit is ~16.7 MP; Chrome allows more) and 16k px per side.
-  const scale = Math.min(2.5, Math.sqrt(16_000_000 / (width * height)), 16000 / width, 16000 / height)
+interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+const MAX_PIECE_PX = 4000 // per side: 16 MP, within every browser's canvas limit (Safari's is ~16.7 MP)
+
+/** Image px per drawing px: sharp enough for print, and small drawings stay sharp when zoomed on screen. */
+function rasterScale(o: ExportOptions, plan: ExportPlan): number {
+  const print = (plan.ptPerPx * PRINT_DPI[o.paper]) / 72
+  return Math.min(2.5, Math.max(print, Math.sqrt(16_000_000 / (plan.width * plan.height))))
+}
+
+/**
+ * Cut a rectangle of the drawing into pieces that each fit one canvas.
+ * Pieces start on whole image pixels: browsers snap text to pixels, so otherwise text would shift at the joins.
+ */
+function splitRect(r: Rect, scale: number): Rect[] {
+  const cols = Math.ceil((r.w * scale) / MAX_PIECE_PX)
+  const rows = Math.ceil((r.h * scale) / MAX_PIECE_PX)
+  const w = Math.ceil((r.w * scale) / cols) / scale
+  const h = Math.ceil((r.h * scale) / rows) / scale
+  return Array.from({ length: cols * rows }, (_, i) => ({ x: r.x + (i % cols) * w, y: r.y + Math.floor(i / cols) * h, w, h }))
+}
+
+async function rasterize(svg: string, w: number, h: number): Promise<string> {
   const img = new Image()
   await new Promise<void>((res, rej) => {
     img.onload = () => res()
@@ -195,62 +280,80 @@ async function rasterize(svg: string, width: number, height: number): Promise<st
   await img.decode().catch(() => {})
   await new Promise((r) => setTimeout(r, 120)) // let embedded fonts settle
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(width * scale)
-  canvas.height = Math.round(height * scale)
+  canvas.width = w
+  canvas.height = h
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Trình duyệt không hỗ trợ canvas')
   ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/jpeg', 0.92)
+  ctx.fillRect(0, 0, w, h)
+  ctx.drawImage(img, 0, 0, w, h)
+  const jpeg = canvas.toDataURL('image/jpeg', 0.92)
+  canvas.width = canvas.height = 0 // free the memory now, not at the next garbage collection
+  if (!jpeg.startsWith('data:image/jpeg')) throw new Error('Trình duyệt không đủ bộ nhớ để tạo ảnh')
+  return jpeg
 }
 
 export function exportFileName(o: ExportOptions): string {
   const slug = (s: string) => normalize(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  const branch = o.root !== o.family.root ? `-chi-${slug(o.root.name)}` : ''
+  const branch = o.root !== o.family.root ? `-chi-${slug(o.root.name)}${o.withLine ? '-tu-cu-to' : ''}` : ''
   return `gia-pha-${slug(o.family.name)}${branch}-${today().iso}.pdf`
 }
 
-export async function exportPdf(o: ExportOptions): Promise<void> {
+export async function exportPdf(o: ExportOptions, onProgress: (done: number, total: number) => void = () => {}): Promise<void> {
   const plan = planExport(o)
   const [{ jsPDF }, fontCss] = await Promise.all([import('jspdf'), embeddedFontCss()])
-  const svg = await buildSvg(o, plan, fontCss)
-  const img = await rasterize(svg, plan.width, plan.height)
+  const svgOf = await buildSvg(o, plan, fontCss)
+  const scale = rasterScale(o, plan)
 
-  const { pageW, pageH } = plan
-  const doc = new jsPDF({ unit: 'pt', format: [pageW, pageH], orientation: pageW > pageH ? 'landscape' : 'portrait', compress: true })
+  const { pageW, pageH, ptPerPx } = plan
+  const orientation = pageW > pageH ? 'landscape' : 'portrait'
+  const doc = new jsPDF({ unit: 'pt', format: [pageW, pageH], orientation, compress: true })
   doc.setProperties({ title: `Gia phả ${o.family.name}`, subject: 'Sơ đồ gia phả', creator: 'Gia phả web' })
 
-  if (o.paper === 'fit') {
-    doc.addImage(img, 'JPEG', 0, 0, pageW, pageH, 'tree', 'FAST')
-  } else if (o.mode === 'shrink') {
-    const s = Math.min((pageW - 2 * MARGIN) / plan.width, (pageH - 2 * MARGIN) / plan.height)
-    const w = plan.width * s
-    const h = plan.height * s
-    doc.addImage(img, 'JPEG', (pageW - w) / 2, (pageH - h) / 2, w, h, 'tree', 'FAST')
-  } else {
-    const tw = pageW - 2 * MARGIN
-    const th = pageH - 2 * MARGIN
-    const w = plan.width * TILE_PT_PER_PX
-    const h = plan.height * TILE_PT_PER_PX
-    let k = 0
-    for (let r = 0; r < plan.rows; r++) {
+  // Which rectangle of the drawing goes on each page, and where.
+  const whole: Rect = { x: 0, y: 0, w: plan.width, h: plan.height }
+  const tiled = o.paper !== 'fit' && o.mode !== 'shrink'
+  const tw = pageW - 2 * MARGIN
+  const th = pageH - 2 * MARGIN
+  const pages: { rect: Rect; left: number; top: number; r: number; c: number }[] = []
+  if (tiled) {
+    const w = tw / ptPerPx
+    const h = th / ptPerPx
+    for (let r = 0; r < plan.rows; r++)
       for (let c = 0; c < plan.cols; c++) {
-        if (k++ > 0) doc.addPage([pageW, pageH], pageW > pageH ? 'landscape' : 'portrait')
-        doc.saveGraphicsState()
-        doc.rect(MARGIN, MARGIN, tw, th, null)
-        doc.clip()
-        doc.discardPath()
-        // Same alias -> the image is embedded once and reused on every page.
-        doc.addImage(img, 'JPEG', MARGIN - c * tw, MARGIN - r * th, w, h, 'tree', 'FAST')
-        doc.restoreGraphicsState()
-        doc.setDrawColor(220, 205, 180)
-        doc.setLineWidth(0.5)
-        doc.rect(MARGIN, MARGIN, tw, th)
-        doc.setFontSize(8)
-        doc.setTextColor(140, 120, 100)
-        doc.text(`${k} / ${plan.pages}    [${r + 1}, ${c + 1}]`, pageW - MARGIN, pageH - MARGIN / 2 + 3, { align: 'right' })
+        const x = c * w
+        const y = r * h
+        const rect = { x, y, w: Math.min(w, plan.width - x), h: Math.min(h, plan.height - y) }
+        pages.push({ rect, left: MARGIN, top: MARGIN, r, c })
       }
+  } else {
+    pages.push({ rect: whole, left: (pageW - plan.width * ptPerPx) / 2, top: (pageH - plan.height * ptPerPx) / 2, r: 0, c: 0 })
+  }
+
+  const work = pages.map((p) => splitRect(p.rect, scale))
+  const total = work.reduce((n, l) => n + l.length, 0)
+  let done = 0
+  onProgress(done, total)
+  for (const [i, page] of pages.entries()) {
+    if (i > 0) doc.addPage([pageW, pageH], orientation)
+    const { rect, left, top } = page
+    for (const piece of work[i]) {
+      // Overlap the next piece by 2 image px so PDF viewers don't show hairlines at the joins.
+      const pxW = Math.max(1, Math.ceil(Math.min(piece.w * scale + 2, (rect.x + rect.w - piece.x) * scale) - 1e-6))
+      const pxH = Math.max(1, Math.ceil(Math.min(piece.h * scale + 2, (rect.y + rect.h - piece.y) * scale) - 1e-6))
+      const w = pxW / scale
+      const h = pxH / scale
+      const img = await rasterize(svgOf({ x: piece.x, y: piece.y, w, h }, pxW, pxH), pxW, pxH)
+      doc.addImage(img, 'JPEG', left + (piece.x - rect.x) * ptPerPx, top + (piece.y - rect.y) * ptPerPx, w * ptPerPx, h * ptPerPx, `p${done}`, 'FAST')
+      onProgress(++done, total)
+    }
+    if (tiled) {
+      doc.setDrawColor(220, 205, 180)
+      doc.setLineWidth(0.5)
+      doc.rect(MARGIN, MARGIN, tw, th)
+      doc.setFontSize(8)
+      doc.setTextColor(140, 120, 100)
+      doc.text(`${i + 1} / ${plan.pages}    [${page.r + 1}, ${page.c + 1}]`, pageW - MARGIN, pageH - MARGIN / 2 + 3, { align: 'right' })
     }
   }
   doc.save(exportFileName(o))

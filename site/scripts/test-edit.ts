@@ -23,6 +23,10 @@ const findByName = (c: FamilyConfig, name: string): PersonInput => {
   throw new Error(`not found: ${name}`)
 }
 const count = (p: PersonInput): number => 1 + (p.children ?? []).reduce((n, c) => n + count(c), 0)
+const total = count(original.root)
+const NHO_SINH = 'Cụ Nho Sinh (hiệu Phúc Lượng)'
+const QUANG_TA = 'Cụ Quang Tá (hiệu Phúc Đức)'
+const QUANG_TAN = 'Cụ Quang Tán (hiệu Phúc Tri)'
 
 test('serialize(unchanged) reproduces family.json byte-for-byte', () => {
   assert.equal(edit.serialize(original), fileText.replace(/\r\n/g, '\n'))
@@ -34,7 +38,7 @@ test('serialize strips _uid and empty optional fields', () => {
   const out = edit.serialize(c)
   assert.ok(!out.includes('_uid'))
   assert.ok(out.includes('"spouse": "Nguyễn Thị B"'))
-  assert.ok(!out.includes('"note"'))
+  assert.ok(!('note' in findByName(JSON.parse(out), 'Đàm An')))
   assert.deepEqual(validateFamily(JSON.parse(out)), [])
 })
 
@@ -51,24 +55,24 @@ test('addChild appends a new child with a fresh uid', () => {
   const kids = findByName(r.config, 'Đàm Anh').children!
   assert.equal(kids.length, 2)
   assert.equal(kids[1]._uid, r.uid)
-  assert.equal(count(r.config.root), 78)
+  assert.equal(count(r.config.root), total + 1)
   const s = edit.summarize(original, r.config)
   assert.deepEqual([s.added.length, s.edited.length, s.moved.length, s.removed.length], [1, 0, 0, 0])
 })
 
 test('addSibling inserts right after the person; root has no siblings', () => {
-  const tien = findByName(original, 'Cụ Quang Tán')
-  const r = edit.addSibling(original, tien._uid!)
-  const kids = findByName(r.config, 'Cụ Nho Sinh').children!
-  assert.deepEqual(kids.map((k) => k.name), ['Cụ Quang Tán', 'Người mới', 'Cụ Quang Tá'])
+  const ta = findByName(original, QUANG_TA)
+  const r = edit.addSibling(original, ta._uid!)
+  const kids = findByName(r.config, NHO_SINH).children!
+  assert.deepEqual(kids.map((k) => k.name), [QUANG_TA, 'Người mới', QUANG_TAN])
   assert.equal(edit.addSibling(original, original.root._uid!).uid, null)
 })
 
 test('reorder swaps siblings and is reported as moved', () => {
-  const ta = findByName(original, 'Cụ Quang Tá')
-  const c = edit.reorder(original, ta._uid!, -1)
-  assert.deepEqual(findByName(c, 'Cụ Nho Sinh').children!.map((k) => k.name), ['Cụ Quang Tá', 'Cụ Quang Tán'])
-  assert.equal(edit.reorder(c, ta._uid!, -1), c, 'already first → unchanged')
+  const tan = findByName(original, QUANG_TAN)
+  const c = edit.reorder(original, tan._uid!, -1)
+  assert.deepEqual(findByName(c, NHO_SINH).children!.map((k) => k.name), [QUANG_TAN, QUANG_TA])
+  assert.equal(edit.reorder(c, tan._uid!, -1), c, 'already first → unchanged')
   assert.equal(edit.summarize(original, c).moved.length, 2)
 })
 
@@ -78,18 +82,18 @@ test('reparent moves a whole subtree; cannot move under own descendant', () => {
   const hoiUid = findByName(original, 'Cụ Đàm Thận Hội')._uid!
   assert.equal(edit.canReparent(original, toan._uid!, hoiUid), false)
   const c = edit.reparent(original, toan._uid!, dietUid)
-  assert.equal(count(c.root), 77)
+  assert.equal(count(c.root), total)
   assert.ok(findByName(c, 'Cụ Điệt').children!.some((k) => k.name === 'Cụ Đàm Thận Toàn'))
   assert.equal(count(findByName(c, 'Cụ Đàm Thận Toàn')), count(toan))
   assert.deepEqual(edit.summarize(original, c).moved, ['Cụ Đàm Thận Toàn'])
 })
 
 test('remove deletes descendants; younger siblings are not reported as moved', () => {
-  const chu = findByName(original, 'Cụ Đàm Thận Chu')
+  const chu = findByName(original, 'Cụ Đàm Thận Chu (hiệu Phúc Giang), tự Đạo Đức')
   const toan = findByName(original, 'Cụ Đàm Thận Toàn')
   const r = edit.remove(original, toan._uid!)
   assert.equal(r.parentUid, chu._uid)
-  assert.equal(count(r.config.root), 77 - count(toan))
+  assert.equal(count(r.config.root), total - count(toan))
   const s = edit.summarize(original, r.config)
   assert.equal(s.removed.length, count(toan))
   assert.equal(s.moved.length, 0)
